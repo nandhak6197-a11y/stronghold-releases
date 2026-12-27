@@ -1,4 +1,4 @@
-﻿<#
+<#
 .SYNOPSIS
   Stronghold CLI - Closed-Source 1-Command Installer for Windows (PowerShell 5.1 & 7+).
 
