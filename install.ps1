@@ -54,8 +54,20 @@ try {
         }
         Write-Host "[1/4] Downloading Stronghold native binary..." -ForegroundColor Gray
         Write-Host "      $DownloadUrl" -ForegroundColor DarkGray
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri $DownloadUrl -OutFile $zipPath -UseBasicParsing
+        $curlBin = Get-Command curl.exe -ErrorAction SilentlyContinue
+        $downloaded = $false
+        if ($curlBin) {
+            & $curlBin.Source -4 -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o $zipPath $DownloadUrl
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $zipPath) -and ((Get-Item $zipPath).Length -gt 1024)) {
+                $downloaded = $true
+            } else {
+                Write-Host "      curl.exe IPv4 retry failed (rc=$LASTEXITCODE); falling back to Invoke-WebRequest..." -ForegroundColor Yellow
+            }
+        }
+        if (-not $downloaded) {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri $DownloadUrl -OutFile $zipPath -UseBasicParsing
+        }
     }
 
     Write-Host "[2/4] Extracting compiled runtime to $InstallDir ..." -ForegroundColor Gray
