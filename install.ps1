@@ -57,11 +57,11 @@ try {
         $curlBin = Get-Command curl.exe -ErrorAction SilentlyContinue
         $downloaded = $false
         if ($curlBin) {
-            & $curlBin.Source -4 -fL --retry 3 --retry-delay 2 --connect-timeout 20 -o $zipPath $DownloadUrl
+            & $curlBin.Source -fL --retry 5 --retry-delay 2 --connect-timeout 15 -o $zipPath $DownloadUrl
             if ($LASTEXITCODE -eq 0 -and (Test-Path $zipPath) -and ((Get-Item $zipPath).Length -gt 1024)) {
                 $downloaded = $true
             } else {
-                Write-Host "      curl.exe IPv4 retry failed (rc=$LASTEXITCODE); falling back to Invoke-WebRequest..." -ForegroundColor Yellow
+                Write-Host "      curl.exe download failed (rc=$LASTEXITCODE); falling back to Invoke-WebRequest..." -ForegroundColor Yellow
             }
         }
         if (-not $downloaded) {
