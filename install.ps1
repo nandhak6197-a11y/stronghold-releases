@@ -1,19 +1,7 @@
 <#
 .SYNOPSIS
-  Stronghold CLI - Closed-Source 1-Command Installer for Windows (PowerShell 5.1 & 7+).
-
-.DESCRIPTION
-  Downloads the compiled native Stronghold binary archive (no Python required, no source
-  code exposed), installs it into %LOCALAPPDATA%\Stronghold\bin, adds it to User PATH,
-  and automatically launches `stronghold setup` to configure your LLM provider & API key.
-
-.EXAMPLE
-  # Remote 1-liner:
-  irm https://github.com/nandhak6197-a11y/stronghold-releases/releases/latest/download/install.ps1 | iex
-
-.EXAMPLE
-  # Local zip test (zero network):
-  .\scripts\install.ps1 -LocalZip .\dist\stronghold-win-x64.zip
+  Stronghold CLI - Customer 1-Command Installer for Windows (PowerShell 5.1 & 7+).
+  Includes automatic Mark-of-the-Web unblocking and friendly Smart App Control guidance.
 #>
 param(
     [string]$DownloadUrl = $env:STRONGHOLD_DOWNLOAD_URL,
@@ -43,9 +31,7 @@ New-Item -ItemType Directory -Path $tmpRoot -Force | Out-Null
 try {
     $zipPath = Join-Path $tmpRoot "stronghold-win-x64.zip"
     if ($LocalZip) {
-        if (-not (Test-Path $LocalZip)) {
-            throw "Local archive not found: $LocalZip"
-        }
+        if (-not (Test-Path $LocalZip)) { throw "Local archive not found: $LocalZip" }
         Write-Host "[1/4] Using local binary archive: $LocalZip" -ForegroundColor Gray
         Copy-Item -Path $LocalZip -Destination $zipPath -Force
     } else {
@@ -60,8 +46,6 @@ try {
             & $curlBin.Source -fL --retry 5 --retry-delay 2 --connect-timeout 15 -o $zipPath $DownloadUrl
             if ($LASTEXITCODE -eq 0 -and (Test-Path $zipPath) -and ((Get-Item $zipPath).Length -gt 1024)) {
                 $downloaded = $true
-            } else {
-                Write-Host "      curl.exe download failed (rc=$LASTEXITCODE); falling back to Invoke-WebRequest..." -ForegroundColor Yellow
             }
         }
         if (-not $downloaded) {
@@ -77,6 +61,9 @@ try {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
     Expand-Archive -Path $zipPath -DestinationPath $InstallDir -Force
 
+    # Clear Mark-of-the-Web on all extracted files automatically
+    Get-ChildItem -Path $InstallDir -Recurse -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+
     $exePath = Join-Path $InstallDir "stronghold.exe"
     if (-not (Test-Path $exePath)) {
         throw "stronghold.exe not found after extraction in $InstallDir"
@@ -86,30 +73,35 @@ try {
         Write-Host "[3/4] Ensuring $InstallDir is on User PATH..." -ForegroundColor Gray
         $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
         $entries = @()
-        if ($userPath) {
-            $entries = $userPath.Split(";") | Where-Object { $_.Trim() -ne "" }
-        }
+        if ($userPath) { $entries = $userPath.Split(";") | Where-Object { $_.Trim() -ne "" } }
         $already = $entries | Where-Object { $_.TrimEnd("\").ToLowerInvariant() -eq $InstallDir.TrimEnd("\").ToLowerInvariant() }
         if (-not $already) {
-            $newUserPath = (($entries + $InstallDir) -join ";")
-            [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
+            [Environment]::SetEnvironmentVariable("Path", (($entries + $InstallDir) -join ";"), "User")
         }
         if (-not ($env:Path.ToLowerInvariant().Contains($InstallDir.TrimEnd("\").ToLowerInvariant()))) {
             $env:Path = "$InstallDir;$env:Path"
         }
-    } else {
-        Write-Host "[3/4] Skipping User PATH modification (-SkipPath)." -ForegroundColor Gray
     }
 
-    $verOut = & $exePath --version 2>&1
-    Write-Host "[4/4] Installed cleanly: $verOut" -ForegroundColor Green
+    try {
+        $verOut = & $exePath --version 2>&1
+        Write-Host "[4/4] Installed cleanly: $verOut" -ForegroundColor Green
+    } catch {
+        Write-Host ""
+        Write-Host "[!] Windows Smart App Control blocked the unsigned binary." -ForegroundColor Yellow
+        Write-Host "    Fix: Open Windows Security -> App & browser control -> Smart App Control settings -> Off," -ForegroundColor Yellow
+        Write-Host "    then open a new PowerShell window and run: stronghold setup" -ForegroundColor Yellow
+        return
+    }
 
     if (-not $SkipSetup) {
         Write-Host ""
         & $exePath setup
     } else {
         Write-Host ""
-        Write-Host "Install complete! Run 'stronghold setup' to configure your provider & API key, then 'stronghold start'." -ForegroundColor Green
+        Write-Host "Install complete! Quickstart:" -ForegroundColor Green
+        Write-Host "  stronghold setup" -ForegroundColor White
+        Write-Host "  stronghold --provider groq --model openai/gpt-oss-120b" -ForegroundColor White
     }
 } finally {
     $ProgressPreference = $prevProgress
