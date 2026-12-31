@@ -195,12 +195,14 @@ public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint M
 
     if (-not $SkipSetup) {
         Write-Host ""
+        Write-Host "Tip: During setup you can choose your Execution Mode: safe / auto (Recommended) / fast / turbo" -ForegroundColor Cyan
+        Write-Host "     Switch anytime inside Stronghold with /mode safe|auto|fast|turbo or Shift+Tab." -ForegroundColor Gray
         & $exePath setup
     } else {
         Write-Host ""
         Write-Host "Install complete! Quickstart:" -ForegroundColor Green
-        Write-Host "  stronghold setup" -ForegroundColor White
-        Write-Host "  stronghold --provider groq --model openai/gpt-oss-120b" -ForegroundColor White
+        Write-Host "  stronghold setup                 # pick provider, model & mode (safe/auto/fast/turbo)" -ForegroundColor White
+        Write-Host "  stronghold --mode auto           # or switch live via /mode or Shift+Tab" -ForegroundColor White
     }
 } finally {
     $ProgressPreference = $prevProgress
