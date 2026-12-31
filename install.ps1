@@ -72,13 +72,29 @@ try {
     if (-not $SkipPath) {
         Write-Host "[3/4] Ensuring $InstallDir is on User PATH..." -ForegroundColor Gray
         $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+        $normInstall = $InstallDir.TrimEnd("\").ToLowerInvariant()
         $entries = @()
-        if ($userPath) { $entries = $userPath.Split(";") | Where-Object { $_.Trim() -ne "" } }
-        $already = $entries | Where-Object { $_.TrimEnd("\").ToLowerInvariant() -eq $InstallDir.TrimEnd("\").ToLowerInvariant() }
-        if (-not $already) {
-            [Environment]::SetEnvironmentVariable("Path", (($entries + $InstallDir) -join ";"), "User")
+        if ($userPath) {
+            foreach ($part in $userPath.Split(";")) {
+                $p = $part.Trim()
+                if (-not $p) { continue }
+                # Auto-repair any entry previously concatenated without ';'
+                $idx = $p.ToLowerInvariant().IndexOf($normInstall)
+                if ($idx -gt 0) {
+                    $prefix = $p.Substring(0, $idx).TrimEnd(";")
+                    if ($prefix) { $entries += $prefix }
+                    continue
+                }
+                $entries += $p
+            }
         }
-        if (-not ($env:Path.ToLowerInvariant().Contains($InstallDir.TrimEnd("\").ToLowerInvariant()))) {
+        $already = @($entries | Where-Object { $_.TrimEnd("\").ToLowerInvariant() -eq $normInstall })
+        if ($already.Count -eq 0) {
+            $entries += $InstallDir
+            $newUserPath = ($entries -join ";")
+            [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
+        }
+        if (-not ($env:Path.ToLowerInvariant().Contains($normInstall))) {
             $env:Path = "$InstallDir;$env:Path"
         }
     }
