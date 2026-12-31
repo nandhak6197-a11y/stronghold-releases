@@ -128,7 +128,8 @@ exit /b %SH_RC%
             $newUserPath = ($entries -join ";")
             [Environment]::SetEnvironmentVariable("Path", $newUserPath, "User")
         }
-        if (-not ($env:Path.ToLowerInvariant().Contains($normInstall))) {
+        $inCurPath = @($env:Path.Split(";") | Where-Object { $_.Trim().TrimEnd("\").ToLowerInvariant() -eq $normInstall })
+        if ($inCurPath.Count -eq 0) {
             $env:Path = "$InstallDir;$env:Path"
         }
     }
