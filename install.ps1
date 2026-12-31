@@ -54,20 +54,54 @@ try {
         }
     }
 
-    Write-Host "[2/4] Extracting compiled runtime to $InstallDir ..." -ForegroundColor Gray
+    $runtimeDir = Join-Path $InstallDir "runtime"
+    Write-Host "[2/4] Extracting compiled runtime to $runtimeDir ..." -ForegroundColor Gray
     if (Test-Path $InstallDir) {
         Remove-Item -Path $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
     }
-    New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-    Expand-Archive -Path $zipPath -DestinationPath $InstallDir -Force
+    New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
+    Expand-Archive -Path $zipPath -DestinationPath $runtimeDir -Force
 
     # Clear Mark-of-the-Web on all extracted files automatically
-    Get-ChildItem -Path $InstallDir -Recurse -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
+    Get-ChildItem -Path $runtimeDir -Recurse -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
-    $exePath = Join-Path $InstallDir "stronghold.exe"
+    $exePath = Join-Path $runtimeDir "stronghold.exe"
     if (-not (Test-Path $exePath)) {
-        throw "stronghold.exe not found after extraction in $InstallDir"
+        throw "stronghold.exe not found after extraction in $runtimeDir"
     }
+
+    # Create lightweight stronghold.cmd launcher on PATH so every invocation has
+    # a clean Smart App Control pre-check & 1-click Windows Security shortcut.
+    $shimPath = Join-Path $InstallDir "stronghold.cmd"
+    $shimContent = @'
+@echo off
+setlocal
+set "SH_EXE=%~dp0runtime\stronghold.exe"
+"%SH_EXE%" %*
+set "SH_RC=%ERRORLEVEL%"
+if "%SH_RC%"=="0" exit /b 0
+for /f "tokens=3" %%A in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\CI\Policy" /v VerifiedAndReputablePolicyState 2^>nul ^| findstr /i VerifiedAndReputablePolicyState') do set "SAC_STATE=%%A"
+if /i "%SAC_STATE%"=="0x1" goto :sac_help
+if /i "%SAC_STATE%"=="0x2" goto :sac_help
+exit /b %SH_RC%
+
+:sac_help
+echo.
+echo ============================================================
+echo   [!] Windows Smart App Control Notice (Private Release)
+echo ============================================================
+echo   Stronghold is a private compiled release pending commercial
+echo   Windows code-signing, so Smart App Control paused launch.
+echo   To allow it, open Windows Security -^> App ^& browser control
+echo   -^> Smart App Control settings, then run: stronghold setup
+echo ============================================================
+set /p "OPEN_SEC=  Open Windows Security -> App & browser control now? [Y/n]: "
+if /i "%OPEN_SEC%"=="" start "" "windowsdefender://appbrowser"
+if /i "%OPEN_SEC%"=="y" start "" "windowsdefender://appbrowser"
+if /i "%OPEN_SEC%"=="yes" start "" "windowsdefender://appbrowser"
+exit /b %SH_RC%
+'@
+    Set-Content -Path $shimPath -Value $shimContent -Encoding ASCII
 
     if (-not $SkipPath) {
         Write-Host "[3/4] Ensuring $InstallDir is on User PATH..." -ForegroundColor Gray
