@@ -104,9 +104,21 @@ try {
         Write-Host "[4/4] Installed cleanly: $verOut" -ForegroundColor Green
     } catch {
         Write-Host ""
-        Write-Host "[!] Windows Smart App Control blocked the unsigned binary." -ForegroundColor Yellow
-        Write-Host "    Fix: Open Windows Security -> App & browser control -> Smart App Control settings -> Off," -ForegroundColor Yellow
-        Write-Host "    then open a new PowerShell window and run: stronghold setup" -ForegroundColor Yellow
+        Write-Host "============================================================" -ForegroundColor Yellow
+        Write-Host "  [!] Windows Smart App Control Notice (Private Release)" -ForegroundColor Yellow
+        Write-Host "============================================================" -ForegroundColor Yellow
+        Write-Host "  Stronghold is a private compiled release and is not yet" -ForegroundColor Yellow
+        Write-Host "  code-signed with a commercial Windows certificate, so" -ForegroundColor Yellow
+        Write-Host "  Windows 11 Smart App Control paused its first launch." -ForegroundColor Yellow
+        Write-Host ""
+        Write-Host "  To allow it, open Windows Security -> App & browser control" -ForegroundColor Yellow
+        Write-Host "  -> Smart App Control settings, then open a new PowerShell" -ForegroundColor Yellow
+        Write-Host "  window and run:  stronghold setup" -ForegroundColor White
+        Write-Host "============================================================" -ForegroundColor Yellow
+        $openSec = Read-Host "  Open Windows Security -> App & browser control now? [Y/n]"
+        if (-not $openSec -or $openSec.Trim().ToLowerInvariant() -in @("y", "yes")) {
+            Start-Process "windowsdefender://appbrowser" -ErrorAction SilentlyContinue
+        }
         return
     }
 
