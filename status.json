@@ -1,5 +1,5 @@
 {
   "status": "ok",
-  "min_client_version": "7.2.0",
-  "kill_message": "Stronghold is temporarily paused for an update. Please run the installer again shortly."
+  "min_client_version": "7.2.1",
+  "kill_message": "Stronghold v7.2.1 is now available. Please run the installer again to update."
 }
