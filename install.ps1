@@ -54,6 +54,9 @@ try {
         }
     }
 
+    # Ensure no old stronghold.exe is locking files before extracting
+    Get-Process -Name "stronghold" -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
     $runtimeDir = Join-Path $InstallDir "runtime"
     Write-Host "[2/4] Extracting compiled runtime to $runtimeDir ..." -ForegroundColor Gray
     if (Test-Path $InstallDir) {
@@ -132,6 +135,39 @@ exit /b %SH_RC%
         if ($inCurPath.Count -eq 0) {
             $env:Path = "$InstallDir;$env:Path"
         }
+
+        # Broadcast WM_SETTINGCHANGE so Explorer & newly opened shells reload User PATH immediately
+        try {
+            if (-not ("StrongholdWin32Env" -as [type])) {
+                Add-Type -Namespace "" -Name "StrongholdWin32Env" -MemberDefinition @"
+[System.Runtime.InteropServices.DllImport("user32.dll", SetLastError=true, CharSet=System.Runtime.InteropServices.CharSet.Auto)]
+public static extern System.IntPtr SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out System.UIntPtr lpdwResult);
+"@ -ErrorAction SilentlyContinue
+            }
+            $res = [System.UIntPtr]::Zero
+            [void][StrongholdWin32Env]::SendMessageTimeout([System.IntPtr]0xffff, 0x001A, [System.UIntPtr]::Zero, "Environment", 2, 5000, [ref]$res)
+        } catch {}
+
+        # Also add an idempotent 1-line guard to PowerShell profiles so even new tabs inside an
+        # already-open Windows Terminal (which caches stale PATH) resolve `stronghold` immediately.
+        try {
+            $marker = "# Stronghold CLI PATH"
+            $profileLine = "`$shBin = `"`$env:LOCALAPPDATA\Stronghold\bin`"; if ((Test-Path `$shBin) -and -not ((`$env:Path -split ';') -contains `$shBin)) { `$env:Path = `"`$shBin;`$env:Path`" } $marker"
+            $docsDir = [Environment]::GetFolderPath("MyDocuments")
+            $profiles = @(
+                $PROFILE,
+                (Join-Path $docsDir "WindowsPowerShell\Microsoft.PowerShell_profile.ps1"),
+                (Join-Path $docsDir "PowerShell\Microsoft.PowerShell_profile.ps1")
+            ) | Where-Object { $_ } | Select-Object -Unique
+            foreach ($pf in $profiles) {
+                $pDir = Split-Path -Parent $pf
+                if (-not (Test-Path $pDir)) { New-Item -ItemType Directory -Path $pDir -Force | Out-Null }
+                $existing = if (Test-Path $pf) { Get-Content -Path $pf -Raw -ErrorAction SilentlyContinue } else { "" }
+                if (-not $existing -or ($existing -notlike "*$marker*")) {
+                    Add-Content -Path $pf -Value ("`r`n" + $profileLine) -Encoding UTF8
+                }
+            }
+        } catch {}
     }
 
     try {
